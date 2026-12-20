@@ -224,3 +224,20 @@ def test_save_writes_every_requested_format(tmp_path):
     assert [p.name for p in paths] == ["out.sum.pdf", "out.sum.png"]
     for p in paths:
         assert p.exists() and p.stat().st_size > 0
+
+
+def test_cap_wedges_scale_with_font_size():
+    from teloviz.calling import Call
+    calls = [Call("chr1", 30000, 300, 300, True, True)]
+    prepared, scheme = _prepared(), _scheme("sum")
+    small = render(prepared, scheme, calls=calls, font_size=10)
+    big = render(prepared, scheme, calls=calls, font_size=20)
+    try:
+        def wedge_sizes(fig):
+            # Wedges are the single-point collections after the dot scatter.
+            return [c.get_sizes()[0] for c in _main_ax(fig).collections
+                    if len(c.get_offsets()) == 1]
+        assert wedge_sizes(small) and wedge_sizes(big)
+        assert wedge_sizes(big)[0] == pytest.approx(4 * wedge_sizes(small)[0])
+    finally:
+        plt.close(small); plt.close(big)

@@ -38,6 +38,9 @@ _CALL_COLOR = "#111"   # telomere-cap markers on a chromosome-length sequence
 # Sequences too short for the two end regions to be disjoint get their call marks
 # in this amber (the same warning color the HTML report uses) instead of black.
 _WARN_COLOR = "#b8860b"
+# Cap-wedge marker area (points^2) at the default 10 pt font. Scaled with the
+# square of the font ratio so the wedges grow in step with the labels.
+_CALL_SIZE = 34.0
 
 # Feature lane geometry, in the same y units as the bars (bars are 1.0 apart).
 # All feature types share ONE thin lane just under the bar, distinguished by
@@ -137,7 +140,7 @@ def _add_backbone(ax, x0, y, width, style):
                                edgecolor="black", linewidth=0.5, zorder=2))
 
 
-def _mark_calls(ax, y, length, call, gutter):
+def _mark_calls(ax, y, length, call, gutter, scale=1.0):
     """Inward triangles marking telomere-capped ends of one chromosome bar.
 
     The 5' triangle sits in the left *gutter* — the strip between the y-axis
@@ -151,17 +154,18 @@ def _mark_calls(ax, y, length, call, gutter):
     """
     color = _WARN_COLOR if call.short else _CALL_COLOR
     x5, x3 = -0.5 * gutter, length + 0.35 * gutter
+    size, lw = _CALL_SIZE * scale ** 2, 0.9 * scale
     if call.five:
-        ax.scatter([x5], [y], marker=">", s=34, color=color, zorder=4)
+        ax.scatter([x5], [y], marker=">", s=size, color=color, zorder=4)
     elif call.five_inner:
         # Telomere found near but not at the end (tidk not_terminal): hollow wedge.
-        ax.scatter([x5], [y], marker=">", s=34, facecolors="none",
-                   edgecolors=color, linewidths=0.9, zorder=4)
+        ax.scatter([x5], [y], marker=">", s=size, facecolors="none",
+                   edgecolors=color, linewidths=lw, zorder=4)
     if call.three:
-        ax.scatter([x3], [y], marker="<", s=34, color=color, zorder=4)
+        ax.scatter([x3], [y], marker="<", s=size, color=color, zorder=4)
     elif call.three_inner:
-        ax.scatter([x3], [y], marker="<", s=34, facecolors="none",
-                   edgecolors=color, linewidths=0.9, zorder=4)
+        ax.scatter([x3], [y], marker="<", s=size, facecolors="none",
+                   edgecolors=color, linewidths=lw, zorder=4)
 
 
 def _label_suffix(call) -> str:
@@ -239,7 +243,7 @@ def render(prepared: Prepared, scheme: ColorScheme, *,
         if has_feat:
             _draw_feature_lanes(ax, y, cid, features, lengths[cid], min_feat_w)
         if cid in by_id:
-            _mark_calls(ax, y, lengths[cid], by_id[cid], gutter)
+            _mark_calls(ax, y, lengths[cid], by_id[cid], gutter, scale=r)
     if style == "dot":
         ax.scatter(dot_xs, dot_ys, c=dot_cs, s=dot_size, edgecolors="none", zorder=3)
     else:
