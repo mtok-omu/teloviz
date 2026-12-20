@@ -121,7 +121,32 @@ teloviz windows.tsv --width 400 --height 150 -o myasm
 
 # add an annotation track (rDNA/NOR arrays) below the bars
 teloviz windows.tsv --fai genome.fa.fai --rDNA features.bed -o myasm
+
+# position-aware telomere call from `tidk ends` (instead of window counts)
+tidk ends --string TTAGGG --output myasm --dir tidk_out genome.fasta
+teloviz windows.tsv --fai genome.fa.fai --ends tidk_out/myasm.ends.tsv -o myasm
 ```
+
+### Telomere call from `tidk ends` (`--ends`)
+
+By default an end is called from window counts: `forward+reverse` near the end
+must reach a threshold. That ignores *where* the array sits, so an array that
+starts 1–2 kb inside the end (a sign of extra sequence beyond the telomere) is
+still called capped. With `--ends <name>.ends.tsv`, the call is taken from
+[`tidk ends`](https://github.com/tolkit/telomeric-identifier) instead, which
+requires an array of a minimum length starting within a maximum offset of the
+end (tidk defaults: 200 bp within 1 kb):
+
+| tidk status | teloviz mark | counted as capped |
+|---|---|---|
+| `present` | filled wedge ▸ / ◂ | yes |
+| `not_terminal` (array near but not at the end) | hollow wedge ▹ / ◃ | no |
+| `absent`, `wrong_strand` | none | no |
+
+`--call-dist` / `--call-min` are ignored in this mode (the window table is still
+what is drawn). The HTML report then lists, per end, the tidk status, the
+telomere length, and its offset from the end. Sequences missing from the ends
+table get no call (with a warning).
 
 ### Annotation track (`--rDNA`)
 
@@ -173,9 +198,12 @@ GFF) must match your tidk TSV / `.fai`.
 - **orientation** mode: `forward − reverse` (net), diverging blue←white→red.
   Normal ends flip red at one tip and blue at the other. `--mode both` writes both.
 - **Telomere call:** an end is called capped when `forward+reverse` within
-  `--call-dist` kb of it reaches `--call-min` (defaults 30 kb / 50). Capped ends
-  get an inward triangle (5′ ▸ / 3′ ◂); a chromosome capped at *both* ends gets a
-  `*`. Disable with `--no-call`.
+  `--call-dist` kb of it reaches `--call-min` (defaults 30 kb / 100; the
+  defaults are deliberately lenient). Capped ends get an inward triangle
+  (5′ ▸ / 3′ ◂); a chromosome capped at *both* ends gets a `*`. With `--ends`,
+  the call comes from `tidk ends` instead and an array near but not at the end
+  is drawn as a hollow triangle (▹ / ◃) — see
+  [above](#telomere-call-from-tidk-ends---ends). Disable with `--no-call`.
   - *Note:* teloviz assumes **chromosome-level** input. The call inspects the
     `--call-dist` kb at each end (30 kb by default), so a sequence shorter than
     twice that (60 kb by default) has its two end regions overlap — the same
@@ -215,7 +243,8 @@ For `-o myasm` (and `--format pdf,png` to add PNGs):
 | `--style` | `dot` | Mark style: `dot` (fixed-size marker, always visible) / `rect` (length-proportional) |
 | `--dot-size` | `40` | Round marker area in points² (dot style only) |
 | `--call-dist` | `30` | Telomere call: look within this many kb of each end |
-| `--call-min` | `50` | Telomere call: forward+reverse in that end region ≥ this → capped |
+| `--call-min` | `100` | Telomere call: forward+reverse in that end region ≥ this → capped |
+| `--ends` | off | `tidk ends` table; take the call from it (present = capped, not_terminal = hollow wedge) instead of window counts |
 | `--no-call` | off | Disable telomere calling (no end markers, no HTML report) |
 | `--rDNA` | none | Optional feature BED (rDNA/NOR); lanes below bars + report annotation |
 | `--proximity` | `500` | Report-only: annotate an un-capped end with a feature within this many kb |

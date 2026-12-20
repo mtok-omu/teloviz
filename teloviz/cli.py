@@ -75,9 +75,17 @@ def build_parser() -> argparse.ArgumentParser:
              "(tidk windows are ~10 kb, so this is a small multiple of that).",
     )
     p.add_argument(
-        "--call-min", type=int, default=50,
+        "--call-min", type=int, default=100,
         help="Telomere call: forward+reverse summed over the end region must reach "
              "this to call the end telomere-capped.",
+    )
+    p.add_argument(
+        "--ends", type=Path, default=None, metavar="ENDS_TSV",
+        help="Optional 'tidk ends' table (*.ends.tsv). When given, telomere calls "
+             "come from it instead of window counts (--call-dist/--call-min are "
+             "ignored): 'present' = capped (filled wedge), 'not_terminal' = array "
+             "near but not at the end (hollow wedge). Without it, the window-count "
+             "call is used.",
     )
     p.add_argument(
         "--no-call", action="store_true",
@@ -137,6 +145,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.fai is not None and not args.fai.exists():
         print(f"teloviz: fai not found: {args.fai}", file=sys.stderr)
         return 2
+    if args.ends is not None and not args.ends.exists():
+        print(f"teloviz: tidk ends table not found: {args.ends}", file=sys.stderr)
+        return 2
+    if args.ends is not None and args.no_call:
+        print("teloviz: --ends and --no-call cannot be combined.", file=sys.stderr)
+        return 2
     if args.rdna is not None and not args.rdna.exists():
         print(f"teloviz: feature BED not found: {args.rdna}", file=sys.stderr)
         return 2
@@ -145,10 +159,10 @@ def main(argv: list[str] | None = None) -> int:
 
     # Import the pipeline lazily so `--version`/`--help` don't pay the matplotlib
     # import cost.
-    from .calling import SHORT_FACTOR, call_telomeres
+    from .calling import SHORT_FACTOR, call_from_ends, call_telomeres
     from .color import build_scheme
     from .features import load_features, normalize_features
-    from .io_windows import TelovizInputError, load_fai, load_windows
+    from .io_windows import TelovizInputError, load_ends, load_fai, load_windows
     from .prepare import prepare
     from .render import render, save
     from .report import write_report
@@ -181,6 +195,22 @@ def main(argv: list[str] | None = None) -> int:
     dist_bp = int(args.call_dist * 1000)
     if args.no_call:
         calls, call_note = None, None
+    elif args.ends is not None:
+        try:
+            ends = load_ends(args.ends)
+        except TelovizInputError as e:
+            print(f"teloviz: {e}", file=sys.stderr)
+            return 2
+        unmatched = [cid for cid in prepared.order
+                     if (cid, "start") not in ends and (cid, "end") not in ends]
+        if unmatched:
+            print(f"teloviz: warning: {len(unmatched)} sequence(s) have no row in "
+                  f"{args.ends} (no call drawn): {', '.join(unmatched[:5])}"
+                  + (" ..." if len(unmatched) > 5 else ""), file=sys.stderr)
+        calls = call_from_ends(prepared, ends)
+        call_note = ("▸◂ telomere at the end (tidk ends: present)   ·   "
+                     "▹◃ telomere near but not at the end (not_terminal)   ·   "
+                     "* = both ends")
     else:
         calls = call_telomeres(prepared, dist_bp=dist_bp, threshold=args.call_min)
         call_note = (f"▸◂ telomere call: forward+reverse ≥ {args.call_min} "
@@ -220,6 +250,7 @@ def main(argv: list[str] | None = None) -> int:
                 "input": str(args.input),
                 "mode": args.mode,
                 "dist_kb": f"{args.call_dist:g}",
+                "ends": str(args.ends) if args.ends is not None else "",
                 "call_min": args.call_min,
                 "min_count": args.min_count,
                 "motif": args.motif,

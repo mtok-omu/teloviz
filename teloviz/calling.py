@@ -35,6 +35,15 @@ def is_short(length: int, dist_bp: int) -> bool:
 
 
 @dataclass
+class EndRecord:
+    """One row of ``tidk ends`` output (one end of one sequence)."""
+
+    status: str                     # present / not_terminal / absent / wrong_strand
+    telomere_length: int | None = None
+    offset: int | None = None       # bp from the sequence end to the array
+
+
+@dataclass
 class Call:
     """Telomere-cap verdict for one chromosome, both ends."""
 
@@ -45,6 +54,13 @@ class Call:
     five: bool           # 5' end called capped (five_count >= threshold)
     three: bool          # 3' end called capped
     short: bool = False  # end regions overlap at this length (call may be spurious)
+    # tidk-ends mode only: a telomere array was found near, but not at, this end
+    # (tidk status ``not_terminal``). Drawn as a hollow wedge; never counted as capped.
+    five_inner: bool = False
+    three_inner: bool = False
+    # tidk-ends mode only: the raw per-end record (status, telomere_length, offset).
+    five_end: "EndRecord | None" = None
+    three_end: "EndRecord | None" = None
 
     @property
     def both(self) -> bool:
@@ -89,5 +105,36 @@ def call_telomeres(prepared: Prepared, *, dist_bp: int, threshold: int) -> list[
             five_count=five_count, three_count=three_count,
             five=five_count >= threshold, three=three_count >= threshold,
             short=is_short(length, dist_bp),
+        ))
+    return calls
+
+
+def call_from_ends(prepared: Prepared, ends: dict) -> list[Call]:
+    """Per-chromosome calls taken from ``tidk ends`` instead of window counts.
+
+    ``ends`` maps ``(id, "start"|"end")`` to an :class:`EndRecord`. An end is
+    capped when tidk reports ``present`` (array of the minimum length starting
+    within tidk's ``--max-offset`` of the end) and *inner* when it reports
+    ``not_terminal`` (an array exists but starts farther in). ``absent`` and
+    ``wrong_strand`` are neither. A sequence with no tidk-ends row gets no call
+    on that end. The count fields carry the telomere length (0 when none) so
+    sorting/printing stays uniform; the report shows the tidk values directly.
+    """
+    calls: list[Call] = []
+    for cid in prepared.order:
+        five = ends.get((cid, "start"))
+        three = ends.get((cid, "end"))
+
+        def st(r):
+            return r.status if r is not None else "absent"
+
+        calls.append(Call(
+            id=cid, length=prepared.lengths[cid],
+            five_count=(five.telomere_length or 0) if five else 0,
+            three_count=(three.telomere_length or 0) if three else 0,
+            five=st(five) == "present", three=st(three) == "present",
+            five_inner=st(five) == "not_terminal",
+            three_inner=st(three) == "not_terminal",
+            five_end=five, three_end=three,
         ))
     return calls

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "teloviz"
-version = "0.1.0"
+version = "0.2.0"
 description = "Ideogram-style visualization of tidk telomere-repeat windows for assembly QC"
 readme = "README.md"
 requires-python = ">=3.10"

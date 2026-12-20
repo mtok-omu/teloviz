@@ -150,10 +150,18 @@ def _mark_calls(ax, y, length, call, gutter):
     call may be spurious.
     """
     color = _WARN_COLOR if call.short else _CALL_COLOR
+    x5, x3 = -0.5 * gutter, length + 0.35 * gutter
     if call.five:
-        ax.scatter([-0.5 * gutter], [y], marker=">", s=34, color=color, zorder=4)
+        ax.scatter([x5], [y], marker=">", s=34, color=color, zorder=4)
+    elif call.five_inner:
+        # Telomere found near but not at the end (tidk not_terminal): hollow wedge.
+        ax.scatter([x5], [y], marker=">", s=34, facecolors="none",
+                   edgecolors=color, linewidths=0.9, zorder=4)
     if call.three:
-        ax.scatter([length + 0.35 * gutter], [y], marker="<", s=34, color=color, zorder=4)
+        ax.scatter([x3], [y], marker="<", s=34, color=color, zorder=4)
+    elif call.three_inner:
+        ax.scatter([x3], [y], marker="<", s=34, facecolors="none",
+                   edgecolors=color, linewidths=0.9, zorder=4)
 
 
 def _label_suffix(call) -> str:
